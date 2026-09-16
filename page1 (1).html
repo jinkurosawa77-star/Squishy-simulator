@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Digital Speedometer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #121212;
+      color: #ffffff;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      background: #1e1e1e;
+      border: 3px solid #ff3333;
+      border-radius: 20px;
+      padding: 30px;
+      text-align: center;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 0 20px rgba(255, 51, 51, 0.3);
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      color: #aaa;
+      margin-bottom: 20px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .speed-card {
+      background: #000;
+      border-radius: 12px;
+      padding: 25px 10px;
+      border: 1px solid #333;
+      margin-bottom: 25px;
+    }
+
+    .speed-value {
+      font-size: 5rem;
+      font-weight: bold;
+      color: #ff3333;
+      line-height: 1;
+      font-family: monospace;
+    }
+
+    .unit {
+      font-size: 1.2rem;
+      color: #888;
+      margin-top: 5px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 15px;
+      margin-bottom: 25px;
+    }
+
+    .stat-box {
+      background: #2a2a2a;
+      padding: 15px;
+      border-radius: 10px;
+      border: 1px solid #444;
+    }
+
+    .stat-label {
+      font-size: 0.8rem;
+      color: #aaa;
+      margin-bottom: 5px;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      font-size: 1.4rem;
+      font-weight: bold;
+      color: #00ffcc;
+      font-family: monospace;
+    }
+
+    .btn {
+      background-color: #ff3333;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      font-size: 1rem;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      width: 100%;
+      transition: background 0.2s;
+    }
+
+    .btn:active {
+      background-color: #cc0000;
+    }
+
+    .status {
+      margin-top: 15px;
+      font-size: 0.85rem;
+      color: #888;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>GPS Speedometer</h1>
+
+    <!-- Speed Display -->
+    <div class="speed-card">
+      <div class="speed-value" id="speed">0</div>
+      <div class="unit">KM/H</div>
+    </div>
+
+    <!-- Distance Stats -->
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-label">Meters</div>
+        <div class="stat-value" id="meters">0 m</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Kilometers</div>
+        <div class="stat-value" id="km">0.00 km</div>
+      </div>
+    </div>
+
+    <!-- Reset Button -->
+    <button class="btn" id="resetBtn">Reset Distance</button>
+
+    <!-- Status Info -->
+    <div class="status" id="status">Waiting for GPS location...</div>
+  </div>
+
+  <script>
+    let totalDistanceMeters = 0;
+    let prevLat = null;
+    let prevLon = null;
+
+    const speedElement = document.getElementById('speed');
+    const metersElement = document.getElementById('meters');
+    const kmElement = document.getElementById('km');
+    const statusElement = document.getElementById('status');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // Haversine formula to calculate distance between two coordinates in meters
+    function calculateDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371000; // Earth's radius in meters
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = 
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c; // Distance in meters
+    }
+
+    // Geolocation Success Callback
+    function handlePosition(position) {
+      statusElement.innerText = "GPS Connected";
+      statusElement.style.color = "#00ffcc";
+
+      // 1. Calculate Speed (Convert m/s to km/h)
+      let rawSpeed = position.coords.speed; // Speed in m/s
+      if (rawSpeed === null || rawSpeed < 0) {
+        rawSpeed = 0;
+      }
+      const speedKmH = Math.round(rawSpeed * 3.6);
+      speedElement.innerText = speedKmH;
+
+      // 2. Calculate Distance Traveled
+      const currentLat = position.coords.latitude;
+      const currentLon = position.coords.longitude;
+
+      if (prevLat !== null && prevLon !== null) {
+        const deltaDistance = calculateDistance(prevLat, prevLon, currentLat, currentLon);
+        
+        // Only add distance if movement is real (> 1 meter) to filter out GPS drift
+        if (deltaDistance > 1) {
+          totalDistanceMeters += deltaDistance;
+        }
+      }
+
+      prevLat = currentLat;
+      prevLon = currentLon;
+
+      // Update distance UI
+      metersElement.innerText = `${Math.floor(totalDistanceMeters)} m`;
+      kmElement.innerText = `${(totalDistanceMeters / 1000).toFixed(2)} km`;
+    }
+
+    // Geolocation Error Callback
+    function handleError(error) {
+      switch(error.code) {
+        case error.PERMISSION_DENIED:
+          statusElement.innerText = "Error: Location permission denied.";
+          break;
+        case error.POSITION_UNAVAILABLE:
+          statusElement.innerText = "Error: GPS location unavailable.";
+          break;
+        case error.TIMEOUT:
+          statusElement.innerText = "Error: Location request timed out.";
+          break;
+        default:
+          statusElement.innerText = "Error tracking location.";
+      }
+      statusElement.style.color = "#ff3333";
+    }
+
+    // Start Tracking GPS Location
+    if ("geolocation" in navigator) {
+      navigator.geolocation.watchPosition(handlePosition, handleError, {
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 5000
+      });
+    } else {
+      statusElement.innerText = "Geolocation is not supported by your device.";
+    }
+
+    // Reset distance button functionality
+    resetBtn.addEventListener('click', () => {
+      totalDistanceMeters = 0;
+      metersElement.innerText = "0 m";
+      kmElement.innerText = "0.00 km";
+    });
+  </script>
+</body>
+</html>
